@@ -1,10 +1,16 @@
 {
+    "version": "4.0.1",
+    "updated_by": "Dr. Alireza Kamali Dehkordi",
     "hashes": {
-        "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f": "EICAR-Test-File"
+        "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f": "EICAR-Test-File",
+        "44d88612fea8a8f36de82e1278abb02f": "EICAR-MD5-Indicator"
     },
     "heuristics": {
         "Suspicious PowerShell Execution": "powershell.*-enc",
         "Dangerous System Eval": "eval\\s*\\(\\s*base64_decode",
-        "Unauthorized Shadow Copy Deletion": "vssadmin\\s+delete\\s+shadows"
+        "Unauthorized Shadow Copy Deletion": "vssadmin\\s+delete\\s+shadows",
+        "Mimikatz Credential Dumper": "(sekurlsa::logonpasswords|lsadump::sam)",
+        "Suspicious Mshta Remote Payload": "mshta\\s+https?://",
+        "Ransomware Note Dropper": "(YOUR_FILES_ARE_ENCRYPTED|DECRYPT_INSTRUCTIONS)"
     }
 }
