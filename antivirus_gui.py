@@ -3,6 +3,17 @@
 # Created by: Dr. Alireza Kamali Dehkordi
 # ==========================================
 import math
+from yara_scanner import YaraRuleEngine
+from engine_v2 import EnterpriseScannerEngine, xor_bytes
+ENGINE_V2 = EnterpriseScannerEngine()
+from threat_intel import compute_sha256, lookup_threat_intel
+from vpn_hopper import MultiHopController
+from soc_report import export_soc_reports
+from edr_shield import BehavioralEDRShield
+from net_c2_guard import NetworkC2Monitor
+
+VPN_HOPPER = MultiHopController()
+
 import winreg
 import csv
 from datetime import datetime
@@ -28,10 +39,14 @@ MANIFEST_FILE = os.path.join(QUARANTINE_DIR, "manifest.json")
 LOG_FILE = os.path.join(APP_DIR, "scan_history.csv")
 
 # Replace with your own GitHub Raw / Gist JSON URL whenever you want live cloud updates
-UPDATE_URL = "https://githubusercontent.com"
+UPDATE_URL = "https://raw.githubusercontent.com/kamali-2025/kamali-antivirus-guard/refs/heads/main/signatures.json"
+
 
 
 def update_signatures_online():
+    return ENGINE_V2.update_signatures_online()
+
+def _legacy_update_signatures_online():
     db = load_signatures()
     try:
         req = urllib.request.Request(
@@ -134,15 +149,29 @@ def calculate_sha256(file_path):
         for byte_block in iter(lambda: f.read(4096), b""):
             sha256_hash.update(byte_block)
     return sha256_hash.hexdigest()
+YARA_ENGINE = YaraRuleEngine()
 
 
 def scan_single_file(file_path, db):
+    return ENGINE_V2.scan_single_file(file_path)
+
+def _legacy_scan_single_file(file_path, db):
+
+
     try:
         fname_lower = os.path.basename(file_path).lower()
         if re.search(r"\.(pdf|docx?|xlsx?|pptx?|jpg|jpeg|png|mp4|txt|zip)\.(exe|scr|bat|cmd|vbs|ps1|js|hta|pif)$", fname_lower):
             reason = "Double-Extension Masquerading Attack"
             q_name = quarantine_file(file_path, "ZeroDay-Heuristic", reason)
             return f"[ALERT - MASQUERADE] {file_path} ({reason}) -> {q_name}"
+        yara_res = YARA_ENGINE.scan_file(file_path)
+        if yara_res["matched"]:
+            top = yara_res["matches"][0]
+            label = f"YARA:{top['rule']} [{top['mitre']}] (Risk +{yara_res['risk_boost']})"
+            q_name = quarantine_file(file_path, "YARA-X", label)
+            return f"[ALERT - YARA-X] {file_path} ({label}) -> {q_name}"
+
+
         file_hash = calculate_sha256(file_path)
         if file_hash in db["hashes"]:
             threat = db["hashes"][file_hash]
@@ -176,6 +205,7 @@ def scan_single_file(file_path, db):
 
 
 def calculate_entropy(file_path):
+
     """Calculates Shannon entropy (0 to 8). High values (>7.2) indicate packed or encrypted files."""
     try:
         with open(file_path, "rb") as f:
@@ -224,29 +254,46 @@ class AntivirusGUI:
     def __init__(self, root):
         self.root = root
         self.root.title("Python Antivirus Guard - Created by Dr. Alireza Kamali Dehkordi")
-        self.root.geometry("1020x640")
+        self.root.geometry("1140x650")
 
         
-        self.root.configure(bg="#0f172a")
+        self.root.configure(bg="#000000")
+        try: self.root.iconbitmap("antivirus_icon.ico")
+        except Exception: pass
         hdr = tk.Frame(root, bg="#1e293b", pady=8)
         hdr.pack(fill=tk.X)
-        tk.Label(hdr, text="PYTHON ANTIVIRUS GUARD  //  CYBER-SOC CONSOLE v2.5", bg="#1e293b", fg="#38bdf8", font=("Consolas", 12, "bold")).pack(side=tk.LEFT, padx=14)
+        tk.Label(hdr, text="PYTHON ANTIVIRUS GUARD  //  CYBER-SOC CONSOLE v3.0", bg="#1e293b", fg="#38bdf8", font=("Consolas", 12, "bold")).pack(side=tk.LEFT, padx=14)
         tk.Label(hdr, text="Dr. Alireza Kamali Dehkordi", bg="#1e293b", fg="#94a3b8", font=("Consolas", 9)).pack(side=tk.RIGHT, padx=14)
         self.scanned_count = 0
         self.threat_count = 0
-        stats = tk.Frame(root, bg="#0f172a", pady=6)
+        stats = tk.Frame(root, bg="#000000", pady=6)
         stats.pack(fill=tk.X, padx=10)
         self.stat_scanned = tk.StringVar(value="FILES SCANNED: 0")
         self.stat_threats = tk.StringVar(value="THREATS BLOCKED: 0")
+        self.stat_blocked = self.stat_threats
+        self.last_edr_pid = None
+        self.edr_shield = BehavioralEDRShield(alert_callback=self.on_edr_alert)
+        self.last_edr_pid = None
+        self.c2_monitor = NetworkC2Monitor()
+        self.edr_shield = BehavioralEDRShield(alert_callback=self.on_edr_alert)
+
+        canaries, has_psutil = self.edr_shield.start()
+        self.root.after(800, lambda: self.log_ui(
+
+
+            f"[EDR SHIELD] Active | Canaries Deployed: {canaries} | Process Watchdog: {'ON' if has_psutil else 'OFF'}"
+        ))
+
+
         self.stat_vault = tk.StringVar(value=f"QUARANTINE VAULT: {len(load_manifest())}")
         tk.Label(stats, textvariable=self.stat_scanned, bg="#1e293b", fg="#38bdf8", font=("Consolas", 10, "bold"), padx=14, pady=5).pack(side=tk.LEFT, padx=5)
         tk.Label(stats, textvariable=self.stat_threats, bg="#1e293b", fg="#f87171", font=("Consolas", 10, "bold"), padx=14, pady=5).pack(side=tk.LEFT, padx=5)
         tk.Label(stats, textvariable=self.stat_vault, bg="#1e293b", fg="#fbbf24", font=("Consolas", 10, "bold"), padx=14, pady=5).pack(side=tk.LEFT, padx=5)
         self.monitoring = False
         self.db = load_signatures()
-        row1 = tk.Frame(root, bg="#0f172a", pady=4)
+        row1 = tk.Frame(root, bg="#000000", pady=4)
         row1.pack(fill=tk.X, padx=10, pady=(4, 2))
-        row2 = tk.Frame(root, bg="#0f172a", pady=4)
+        row2 = tk.Frame(root, bg="#000000", pady=4)
         row2.pack(fill=tk.X, padx=10, pady=(2, 6))
         btn_cfg = {"bg": "#1e293b", "fg": "#e2e8f0", "activebackground": "#334155", "activeforeground": "white", "relief": "flat", "font": ("Segoe UI", 9, "bold")}
         self.shield_active = False
@@ -257,21 +304,26 @@ class AntivirusGUI:
         self.monitor_btn.pack(side=tk.LEFT, padx=5)
         tk.Button(row1, text="Quarantine Vault", width=16, command=self.open_quarantine_window, **btn_cfg).pack(side=tk.LEFT, padx=5)
         tk.Button(row1, text="Create Test Threat", width=16, command=self.create_test_file, **btn_cfg).pack(side=tk.LEFT, padx=5)
-        tk.Button(row2, text="Network / IP Guard", width=18, command=self.open_network_guard, **btn_cfg).pack(side=tk.LEFT, padx=5)
+        tk.Button(row2, text="Network / IP Guard", width=18, command=self.open_c2_monitor, **btn_cfg).pack(side=tk.LEFT, padx=5)
+
         tk.Button(row2, text="Process Watchdog", width=16, command=self.open_process_watchdog, **btn_cfg).pack(side=tk.LEFT, padx=5)
         tk.Button(row2, text="Startup Audit", width=16, command=self.run_startup_audit, **btn_cfg).pack(side=tk.LEFT, padx=5)
         tk.Button(row2, text="Reload Signatures", width=16, command=self.reload_db, **btn_cfg).pack(side=tk.LEFT, padx=5)
         tk.Button(row2, text="Check Updates", width=16, command=self.auto_update_db, **btn_cfg).pack(side=tk.LEFT, padx=5)
+        tk.Button(row2, text="Threat Intel Lookup", width=16, command=self.run_threat_intel_lookup, **btn_cfg).pack(side=tk.LEFT, padx=5)
+        tk.Button(row2, text="Server Hopping", width=14, command=self.run_server_hop, **btn_cfg).pack(side=tk.LEFT, padx=5)
+        tk.Button(row2, text="Export SOC Report", width=16, command=self.run_export_report, **btn_cfg).pack(side=tk.LEFT, padx=5)
+
         self.status_var = tk.StringVar(value="Status: SOC Online | Zero-Day & Heuristic Engines Active.")
-        tk.Label(root, textvariable=self.status_var, anchor="w", bg="#0f172a", fg="#38bdf8", font=("Consolas", 9)).pack(fill=tk.X, padx=14)
-        self.console = scrolledtext.ScrolledText(root, wrap=tk.WORD, height=22, font=("Consolas", 10), bg="#0b1120", fg="#e2e8f0", insertbackground="white", relief="flat")
+        tk.Label(root, textvariable=self.status_var, anchor="w", bg="#000000", fg="#38bdf8", font=("Consolas", 9)).pack(fill=tk.X, padx=14)
+        self.console = scrolledtext.ScrolledText(root, wrap=tk.WORD, height=22, font=("Consolas", 10), bg="#000000", fg="#e2e8f0", insertbackground="white", relief="flat")
         self.console.pack(fill=tk.BOTH, expand=True, padx=12, pady=10)
         self.console.tag_config("alert", foreground="#f87171")
         self.console.tag_config("ok", foreground="#4ade80")
         self.console.tag_config("info", foreground="#38bdf8")
         self.console.tag_config("warn", foreground="#fbbf24")
         self.log_ui("System initialized. External database: signatures.json")
-        self.log_ui("Python Antivirus Guard v2.5 | Created by Dr. Alireza Kamali Dehkordi")
+        self.log_ui("Python Antivirus Guard v3.0 | Created by Dr. Alireza Kamali Dehkordi")
         self.auto_update_db()
         self.log_ui("System initialized. External database: signatures.json")
 
@@ -287,6 +339,50 @@ class AntivirusGUI:
         if ("Clean:" in message or "[ALERT" in message):
             self.scanned_count += 1
             self.stat_scanned.set(f"FILES SCANNED: {self.scanned_count}")
+    def run_threat_intel_lookup(self):
+        file_path = filedialog.askopenfilename(title="Select File for SHA-256 Cloud Threat Intel Lookup")
+        if not file_path:
+            return
+        self.log_ui(f"[THREAT INTEL] Computing SHA-256 & querying CIRCL Hashlookup: {os.path.basename(file_path)}...")
+
+        def worker():
+            try:
+                sha256_val = compute_sha256(file_path)
+                res = lookup_threat_intel(sha256_val)
+                self.root.after(0, lambda: self.log_ui(f"[THREAT INTEL] SHA-256: {sha256_val}"))
+                self.root.after(0, lambda: self.log_ui(f"[THREAT INTEL] Result: {res['status']}"))
+                if res["ok"] and res["known_good"]:
+                    self.root.after(0, lambda: messagebox.showinfo("Threat Intel Lookup", f"File: {os.path.basename(file_path)}\nSHA-256: {sha256_val}\n\nStatus: {res['status']}"))
+                else:
+                    self.root.after(0, lambda: messagebox.showwarning("Threat Intel Lookup", f"File: {os.path.basename(file_path)}\nSHA-256: {sha256_val}\n\nStatus: {res['status']}"))
+            except Exception as exc:
+                self.root.after(0, lambda: self.log_ui(f"[THREAT INTEL] Error: {exc}"))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+
+    def run_server_hop(self):
+        hop = VPN_HOPPER.hop_now()
+        self.log_ui(f"[MULTI-HOP VPN #{hop['hop_number']}] Entry: {hop['entry']} to Exit: {hop['exit']} ({hop['cipher']} - {hop['latency_ms']} ms)")
+        self.log_ui(f"[MULTI-HOP VPN] {hop['engine_note']}")
+        def worker():
+            ip_info = VPN_HOPPER.get_public_ip_info()
+            msg = f"Hop #{hop['hop_number']} Active!\n\nEntry Node: {hop['entry']}\nExit Node:  {hop['exit']}\nCipher:     {hop['cipher']}\nLatency:    {hop['latency_ms']} ms\n\nCurrent Egress IP: {ip_info['ip']} ({ip_info['city']}, {ip_info['country']})\nISP / ASN: {ip_info['org']}\n\n{hop['engine_note']}"
+            self.root.after(0, lambda: self.log_ui(f"[EGRESS AUDIT] Public IP: {ip_info['ip']} - {ip_info['city']}, {ip_info['country']} - {ip_info['org']}"))
+            self.root.after(0, lambda: messagebox.showinfo("Multi-Hop Server Hopping", msg))
+        threading.Thread(target=worker, daemon=True).start()
+
+
+    def run_export_report(self):
+        try:
+            txt = self.console.get("1.0", "end-1c")
+            sc = int(str(self.stat_scanned.get()).split(":")[-1].strip())
+            bl = int(str(self.stat_blocked.get()).split(":")[-1].strip())
+            res = export_soc_reports(txt, sc, bl)
+            self.log_ui(f"[SOC REPORT] Exported HTML and JSON forensic report ({res['events']} log entries) to {res['html']}")
+            messagebox.showinfo("SOC Forensic Report Exported", f"Saved HTML and JSON forensic reports!\n\nHTML: {res['html']}\nJSON: {res['json']}")
+        except Exception as exc:
+            self.log_ui(f"[SOC REPORT] Export error: {exc}")
 
     def reload_db(self):
         self.db = load_signatures()
@@ -396,7 +492,12 @@ class AntivirusGUI:
 
             if os.path.exists(q_path):
                 os.makedirs(os.path.dirname(orig_path), exist_ok=True)
-                shutil.move(q_path, orig_path)
+                if q_name.endswith(".vault"):
+                    with open(q_path, "rb") as src, open(orig_path, "wb") as dst:
+                        dst.write(xor_bytes(src.read()))
+                    os.remove(q_path)
+                else:
+                    shutil.move(q_path, orig_path)
                 del manifest[q_name]
                 save_manifest(manifest)
                 log_event(orig_path, "Manual Override", "False Positive", "Restored")
@@ -540,8 +641,361 @@ class AntivirusGUI:
         out.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
         raw = subprocess.check_output("tasklist", shell=True, text=True, errors="ignore")
         out.insert(tk.END, raw)
+    def on_edr_alert(self, level, title, detail, pid=None):
+        self.last_edr_pid = pid
+        self.root.after(0, lambda: self.log_ui(f"[EDR - {level}] {title}: {detail}"))
+        if pid:
+            def ask_kill():
+                if messagebox.askyesno(
+                    f"EDR {level} ALERT: {title}",
+                    f"{detail}\n\nTerminate suspicious process (PID {pid}) immediately?",
+                ):
+                    ok, msg = self.edr_shield.terminate_process(pid)
+                    self.log_ui(f"[EDR ACTION] {msg}")
+            self.root.after(0, ask_kill)
+    def open_c2_monitor(self):
+        win = tk.Toplevel(self.root)
+        win.title("Live Network C2 Monitor & Firewall Blocker")
+        win.geometry("780x420")
+        win.configure(bg="#0a0f1c")
+
+        top = tk.Frame(win, bg="#0a0f1c", pady=8)
+        top.pack(fill=tk.X, padx=10)
+
+        status_var = tk.StringVar(value="Scanning live outbound sockets...")
+        tk.Label(top, textvariable=status_var, bg="#0a0f1c", fg="#38bdf8", font=("Consolas", 10, "bold")).pack(side=tk.LEFT)
+
+        box = scrolledtext.ScrolledText(win, bg="#050811", fg="#e2e8f0", font=("Consolas", 9), height=16)
+        box.pack(fill=tk.BOTH, expand=True, padx=10, pady=6)
+
+        ctrl = tk.Frame(win, bg="#0a0f1c", pady=8)
+        ctrl.pack(fill=tk.X, padx=10)
+
+        tk.Label(ctrl, text="Target IP to Block:", bg="#0a0f1c", fg="#f87171", font=("Consolas", 10, "bold")).pack(side=tk.LEFT, padx=(0, 6))
+        ip_entry = tk.Entry(ctrl, bg="#1e293b", fg="#ffffff", insertbackground="#ffffff", font=("Consolas", 10), width=22)
+        ip_entry.pack(side=tk.LEFT, padx=(0, 8))
+
+        def block_target():
+            target = ip_entry.get().strip()
+            if not target:
+                messagebox.showwarning("Block IP", "Enter a remote IP address from the list above.")
+                return
+            ok, msg = self.c2_monitor.block_ip_firewall(target)
+            self.log_ui(f"[FIREWALL] {msg}")
+            if ok:
+                messagebox.showinfo("Firewall Rule Added", msg)
+            else:
+                messagebox.showwarning("Firewall Permission", msg)
+
+        def refresh_view():
+            ok, feed_msg = self.c2_monitor.refresh_c2_feed()
+            conns = self.c2_monitor.get_active_connections()
+            flagged = sum(1 for c in conns if c["risk"] != "CLEAN")
+            status_var.set(f"{feed_msg} | Active External Connections: {len(conns)} | Flagged C2: {flagged}")
+            box.delete("1.0", tk.END)
+            box.insert(tk.END, f"{'RISK':<10} {'PROCESS (PID)':<26} {'REMOTE IP:PORT':<24} {'ANALYSIS'}\n")
+            box.insert(tk.END, "-" * 92 + "\n")
+            for c in conns:
+                proc_col = f"{c['process']} ({c['pid']})"
+                addr_col = f"{c['remote_ip']}:{c['remote_port']}"
+                box.insert(tk.END, f"{c['risk']:<10} {proc_col:<26} {addr_col:<24} {c['reason']}\n")
+            self.log_ui(f"[NET C2] Audit complete: {len(conns)} external connections ({flagged} flagged).")
+
+        tk.Button(ctrl, text="Block IP in Firewall", command=block_target, bg="#991b1b", fg="#ffffff", font=("Consolas", 9, "bold"), padx=10).pack(side=tk.LEFT, padx=4)
+        tk.Button(ctrl, text="Refresh Connections", command=refresh_view, bg="#1e3a8a", fg="#ffffff", font=("Consolas", 9, "bold"), padx=10).pack(side=tk.LEFT, padx=4)
+
+        refresh_view()
+def start_live_telemetry(window):
+    telemetry_var = tk.StringVar(value="LIVE TELEMETRY // Starting sensors...")
+    bar = tk.Label(
+        window,
+        textvariable=telemetry_var,
+        font=("Consolas", 9, "bold"),
+        fg="#38bdf8",
+        bg="#0f172a",
+        pady=5
+    )
+    bar.pack(side="top", fill="x")
+
+    def update_bar():
+        try:
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+
+            tp_out = subprocess.check_output(
+                [
+                    r"C:\Windows\System32\typeperf.exe",
+                    r"\Processor(_Total)\% Processor Time",
+                    r"\Memory\% Committed Bytes In Use",
+                    "-sc", "1"
+                ],
+                startupinfo=si, text=True, timeout=4
+            )
+            lines = [ln.strip() for ln in tp_out.splitlines() if ln.strip().startswith('"') and "," in ln]
+            parts = [p.strip('"') for p in lines[-1].split(",")]
+            cpu = round(float(parts[1]))
+            ram = round(float(parts[2]))
+
+            nets = subprocess.check_output(
+                [r"C:\Windows\System32\netstat.exe", "-ano"], startupinfo=si, text=True, timeout=3
+            )
+            conns = sum(1 for line in nets.splitlines() if "ESTABLISHED" in line)
+
+            alert = cpu > 85 or ram > 90 or conns > 30
+            color = "#ef4444" if alert else "#38bdf8"
+            tag = " [HIGH LOAD ALERT]" if alert else " [NOMINAL]"
+            telemetry_var.set(f"LIVE TELEMETRY // CPU: {cpu}%  |  RAM: {ram}%  |  ACTIVE CONNECTIONS: {conns}{tag}")
+            bar.config(fg=color)
+        except Exception as e:
+            telemetry_var.set(f"LIVE TELEMETRY // Sensor Note: {str(e)[:55]}")
+            bar.config(fg="#f59e0b")
+
+        window.after(3000, update_bar)
+
+    window.after(500, update_bar)
+
+def start_scheduled_autoscan(window):
+    INTERVAL_SEC = 1800  # 30 minutes
+    state = {"enabled": False, "remaining": INTERVAL_SEC, "scanning": False}
+
+    bar = tk.Frame(window, bg="#1e293b", pady=4)
+    bar.pack(side="top", fill="x")
+
+    status_var = tk.StringVar(value="SCHEDULED AUTO-SCAN // Downloads & Desktop (Every 30m) | Status: OFF")
+    lbl = tk.Label(bar, textvariable=status_var, font=("Consolas", 9, "bold"), fg="#94a3b8", bg="#1e293b")
+    lbl.pack(side="left", padx=12)
+
+    def run_bg_scan():
+        if state["scanning"]:
+            return
+        state["scanning"] = True
+        lbl.config(fg="#38bdf8")
+        status_var.set("SCHEDULED AUTO-SCAN // Scanning Downloads & Desktop...")
+
+        def worker():
+            import json
+            bad_hashes = set()
+            bad_patterns = []
+            try:
+                base_dir = os.path.dirname(os.path.abspath(__file__))
+                sig_path = os.path.join(base_dir, "signatures.json")
+                if os.path.exists(sig_path):
+                    with open(sig_path, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                        bad_hashes = {h.lower() for h in data.get("hashes", [])}
+                        bad_patterns = [r.lower() for r in data.get("patterns", data.get("rules", []))]
+            except Exception:
+                pass
+
+            targets = [
+                os.path.join(os.path.expanduser("~"), "Downloads"),
+                os.path.join(os.path.expanduser("~"), "Desktop"),
+            ]
+            scanned = 0
+            hits = []
+            for folder in targets:
+                if not os.path.isdir(folder):
+                    continue
+                for root_dir, _, files in os.walk(folder):
+                    for fname in files:
+                        fpath = os.path.join(root_dir, fname)
+                        try:
+                            if os.path.getsize(fpath) > 25 * 1024 * 1024:
+                                continue
+                            scanned += 1
+                            with open(fpath, "rb") as fp:
+                                raw = fp.read()
+                            sha = hashlib.sha256(raw).hexdigest().lower()
+                            md5 = hashlib.md5(raw).hexdigest().lower()
+                            low_text = raw[:8192].decode("utf-8", errors="ignore").lower()
+                            if sha in bad_hashes or md5 in bad_hashes or any(p and p in low_text for p in bad_patterns):
+                                hits.append(fname)
+                        except Exception:
+                            pass
+
+            def finish():
+                state["scanning"] = False
+                state["remaining"] = INTERVAL_SEC
+                if hits:
+                    lbl.config(fg="#ef4444")
+                    status_var.set(f"AUTO-SCAN ALERT // {len(hits)} Threat(s) in {scanned} files: {', '.join(hits[:3])}")
+                else:
+                    lbl.config(fg="#22c55e" if state["enabled"] else "#94a3b8")
+                    status_var.set(f"SCHEDULED AUTO-SCAN // Clean ({scanned} files checked) | Next in 30:00")
+
+            window.after(0, finish)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def toggle():
+        state["enabled"] = not state["enabled"]
+        state["remaining"] = INTERVAL_SEC
+        if state["enabled"]:
+            btn_toggle.config(text="Auto-Scan: ON", bg="#16a34a")
+            lbl.config(fg="#22c55e")
+            status_var.set("SCHEDULED AUTO-SCAN // Active (Downloads & Desktop) | Next in 30:00")
+        else:
+            btn_toggle.config(text="Auto-Scan: OFF", bg="#475569")
+            lbl.config(fg="#94a3b8")
+            status_var.set("SCHEDULED AUTO-SCAN // Downloads & Desktop (Every 30m) | Status: OFF")
+
+    btn_now = tk.Button(bar, text="Run Auto-Scan Now", command=run_bg_scan, bg="#0284c7", fg="#ffffff", font=("Consolas", 8, "bold"), padx=8, relief="flat")
+    btn_now.pack(side="right", padx=(4, 12))
+
+    btn_toggle = tk.Button(bar, text="Auto-Scan: OFF", command=toggle, bg="#475569", fg="#ffffff", font=("Consolas", 8, "bold"), padx=8, relief="flat")
+    btn_toggle.pack(side="right", padx=4)
+
+    def tick():
+        if state["enabled"] and not state["scanning"]:
+            state["remaining"] -= 1
+            if state["remaining"] <= 0:
+                run_bg_scan()
+            else:
+                mins, secs = divmod(state["remaining"], 60)
+                status_var.set(f"SCHEDULED AUTO-SCAN // Active (Downloads & Desktop) | Next scan in {mins:02d}:{secs:02d}")
+        window.after(1000, tick)
+
+    window.after(1000, tick)
+
+
+def open_deep_file_inspector(window):
+    import math, json
+    from tkinter import filedialog
+
+    filepath = filedialog.askopenfilename(
+        parent=window,
+        title="Select File for Deep Forensic Inspection",
+        filetypes=[("All Files", "*.*"), ("Executables & Scripts", "*.exe;*.dll;*.bat;*.ps1;*.vbs;*.js;*.msi")]
+    )
+    if not filepath:
+        return
+
+    try:
+        size_bytes = os.path.getsize(filepath)
+        with open(filepath, "rb") as f:
+            data = f.read()
+
+        sha256_val = hashlib.sha256(data).hexdigest()
+        md5_val = hashlib.md5(data).hexdigest()
+
+        # Shannon Entropy (0.0 to 8.0)
+        entropy = 0.0
+        if data:
+            counts = [0] * 256
+            for b in data:
+                counts[b] += 1
+            length = len(data)
+            for c in counts:
+                if c:
+                    p = c / length
+                    entropy -= p * math.log2(p)
+
+        # Magic bytes check (disguised executable detection)
+        ext = os.path.splitext(filepath)[1].lower()
+        is_pe = data[:2] == b"MZ"
+        spoofed_ext = is_pe and ext not in (".exe", ".dll", ".sys", ".scr", ".ocx", ".cpl")
+
+        # Signature & heuristic check
+        sig_hit = False
+        rule_hits = []
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        sig_path = os.path.join(base_dir, "signatures.json")
+        if os.path.exists(sig_path):
+            with open(sig_path, "r", encoding="utf-8") as sf:
+                sdata = json.load(sf)
+                hashes = {h.lower() for h in sdata.get("hashes", [])}
+                rules = [r for r in sdata.get("patterns", sdata.get("rules", [])) if r]
+                if sha256_val.lower() in hashes or md5_val.lower() in hashes:
+                    sig_hit = True
+                text_sample = data[:65536].decode("utf-8", errors="ignore").lower()
+                rule_hits = [r for r in rules if r.lower() in text_sample]
+
+        exec_exts = (".exe", ".dll", ".sys", ".scr", ".ocx", ".cpl", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".bin")
+        high_entropy_risk = entropy > 7.2 and (is_pe or ext in exec_exts)
+
+        if sig_hit or spoofed_ext:
+            verdict = "MALICIOUS / HIGH RISK"
+            v_color = "#ef4444"
+        elif high_entropy_risk or rule_hits:
+            verdict = "SUSPICIOUS (PACKED OR HEURISTIC MATCH)"
+            v_color = "#f59e0b"
+        else:
+            verdict = "CLEAN / NO KNOWN THREATS"
+            v_color = "#22c55e"
+
+        popup = tk.Toplevel(window)
+        popup.title("Deep File Forensic Inspector")
+        popup.geometry("640x410")
+        popup.configure(bg="#0f172a")
+        popup.transient(window)
+
+        tk.Label(popup, text="SINGLE-FILE DEEP FORENSIC REPORT", font=("Consolas", 12, "bold"), fg="#38bdf8", bg="#0f172a").pack(pady=(12, 4))
+        tk.Label(popup, text=f"VERDICT: {verdict}", font=("Consolas", 11, "bold"), fg=v_color, bg="#1e293b", padx=12, pady=6).pack(fill="x", padx=16, pady=6)
+
+        report = (
+            f"File Name   : {os.path.basename(filepath)}\n"
+            f"Full Path   : {filepath}\n"
+            f"File Size   : {size_bytes:,} bytes ({size_bytes / 1024:.1f} KB)\n"
+            f"PE Header   : {'YES (Windows MZ Executable)' if is_pe else 'No (Non-PE File)'}"
+            f"{'  [WARNING: DISGUISED EXTENSION!]' if spoofed_ext else ''}\n"
+            f"Entropy     : {entropy:.2f} / 8.00 {'[HIGH - Packed/Encrypted]' if entropy > 7.2 else '[Normal]'}\n"
+            f"Rule Hits   : {', '.join(rule_hits) if rule_hits else 'None'}\n"
+            f"MD5 Hash    : {md5_val}\n"
+            f"SHA-256     : {sha256_val}\n"
+        )
+
+        box = tk.Text(popup, height=11, font=("Consolas", 9), fg="#e2e8f0", bg="#020617", padx=10, pady=10, relief="flat")
+        box.insert("1.0", report)
+        box.config(state="disabled")
+        box.pack(fill="both", expand=True, padx=16, pady=6)
+
+        btn_row = tk.Frame(popup, bg="#0f172a")
+        btn_row.pack(pady=(4, 12))
+
+        def copy_sha():
+            window.clipboard_clear()
+            window.clipboard_append(sha256_val)
+            copy_btn.config(text="SHA-256 Copied!", bg="#16a34a")
+
+        copy_btn = tk.Button(btn_row, text="Copy SHA-256", command=copy_sha, bg="#0284c7", fg="#ffffff", font=("Consolas", 9, "bold"), padx=12, relief="flat")
+        copy_btn.pack(side="left", padx=6)
+
+        tk.Button(btn_row, text="Close", command=popup.destroy, bg="#475569", fg="#ffffff", font=("Consolas", 9, "bold"), padx=12, relief="flat").pack(side="left", padx=6)
+
+    except Exception as e:
+        from tkinter import messagebox
+        messagebox.showerror("Inspector Error", f"Could not inspect file:\n{e}", parent=window)
+
+
+def add_inspector_button(window):
+    for child in window.winfo_children():
+        if isinstance(child, tk.Frame):
+            tk.Button(
+                child,
+                text="Deep Inspect File",
+                command=lambda: open_deep_file_inspector(window),
+                bg="#7c3aed",
+                fg="#ffffff",
+                font=("Consolas", 8, "bold"),
+                padx=8,
+                relief="flat"
+            ).pack(side="right", padx=4)
+            break
+
 
 if __name__ == "__main__":
     app_root = tk.Tk()
+    try:
+        base_path = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+        icon_path = os.path.join(base_path, "antivirus_icon.ico")
+        if os.path.exists(icon_path):
+            app_root.iconbitmap(icon_path)
+    except Exception:
+        pass
+    start_live_telemetry(app_root)
+    start_scheduled_autoscan(app_root)
+    add_inspector_button(app_root)
     AntivirusGUI(app_root)
     app_root.mainloop()
+  
+

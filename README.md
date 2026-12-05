@@ -1,52 +1,54 @@
-# 🛡️ Python Antivirus Guard (v2.5)
+# Python Antivirus Guard — Cyber-SOC Endpoint Defense Console
 
-**Created by Dr. Alireza Kamali Dehkordi**
-
-A lightweight, defensive Windows desktop security suite built with Python and Tkinter, featuring a **Dark Cyber-SOC Console**, real-time folder monitoring, multi-engine malware scanning, **Smart Risk Scoring**, **MITRE ATT&CK** technique tagging, automated quarantine, and compliance reporting.
+An endpoint detection, response (EDR), and threat-hunting suite built in Python. Designed around a multi-layered **Defense-in-Depth** pipeline, it combines static cryptographic signatures, YARA-X rules, pre-compiled regex heuristics, Shannon entropy analysis, behavioral ransomware canaries, and C2 network monitoring inside a unified SOC console.
 
 ---
 
-## ✨ What's New in v2.5
-* **Dark Cyber-SOC Console UI:** Modern dark-mode Security Operations Center interface with real-time telemetry, threat status badges, and color-coded severity logs.
-* **Smart Risk Score Engine:** Dynamic threat scoring (`0–100`) evaluating file entropy, PE header anomalies, suspicious strings, and signature matches.
-* **MITRE ATT&CK Mapping:** Automatically maps detected behaviors and signatures to relevant **MITRE ATT&CK** tactics and technique IDs.
-* **Auto-Quarantine & Isolation:** Safely isolates flagged files into an encrypted/locked quarantine vault with one-click restore or permanent purge.
-* **Real-Time Watchdog Shield:** Continuous background directory monitoring that inspects newly created or modified files on the fly.
-* **PDF & CSV Audit Reporting:** Export detailed scan summaries, risk scores, file hashes (`SHA-256`), and MITRE ATT&CK findings to **PDF** or **CSV** reports.
+## Architecture & 5-Layer Detection Pipeline
+
+```text
+Target File ─► [1. Masquerade Check] ─► [2. YARA-X Engine] ─► [3. Single-Pass SHA-256/MD5]
+                                                                       │
+  [XOR Quarantine Vault] ◄─ [5. Shannon Entropy (>=7.45)] ◄─ [4. Compiled Regex Heuristics]
+```
+
+1. **Double-Extension Masquerading Prevention:** Flags disguised executables (e.g., `invoice.pdf.exe`, `photo.jpg.scr`) prior to disk execution.
+2. **YARA-X Rule Engine (`yara_scanner.py`):** Scans binaries against custom YARA rules mapped to MITRE ATT&CK tactics with dynamic risk scoring.
+3. **Single-Pass Cryptographic Hashing (`engine_v2.py`):** Streams files once in memory to compute SHA-256 and MD5 fingerprints against a cloud-updatable threat feed (`signatures.json`).
+4. **Pre-Compiled Heuristic Regex Rules:** Detects obfuscated PowerShell loaders, LOLBins (`certutil`, `bitsadmin`), registry persistence, and shadow-copy deletion.
+5. **Shannon Entropy Analysis:** Calculates byte randomness ($0.0 - 8.0$) on risky executables to catch packed, encrypted, or zero-day obfuscated payloads ($\ge 7.45$).
 
 ---
 
-## 🚀 Key Features
-* **Multi-Engine Detection:**
-  * Cryptographic hash matching (`MD5` / `SHA-256`) via `signatures.json`
-  * Heuristic & Shannon entropy analysis for packed or obfuscated executables
-  * Suspicious API & script pattern inspection
-* **Flexible Scan Modes:** Quick Scan, Full Directory Scan, Single File Inspection, and Real-Time Folder Watchdog.
-* **Standalone Windows Executable:** Bundled via PyInstaller (`PythonAntivirusGuard.spec`) for zero-dependency execution on Windows.
+## MITRE ATT&CK® Coverage Matrix
+
+| Detection Layer / Module | Observed Behavior | MITRE ATT&CK Technique |
+| :--- | :--- | :--- |
+| **Masquerade Heuristic** | Double file extensions (`.pdf.exe`, `.docx.scr`) | **T1036.007** — Masquerading: Double File Extension |
+| **PowerShell Heuristic** | Encoded command execution (`powershell -enc`) | **T1059.001** — Command & Scripting Interpreter: PowerShell |
+| **LOLBin Downloader Rule** | Remote payload transfer via `certutil` / `bitsadmin` | **T1105** — Ingress Tool Transfer |
+| **Registry Startup Audit** | Modifications to `CurrentVersion\Run` keys | **T1547.001** — Boot or Logon Autostart Execution |
+| **Shadow Copy Heuristic** | Execution of `vssadmin delete shadows` | **T1490** — Inhibit System Recovery |
+| **EDR Canary Shield** | Unauthorized modification of decoy canary files | **T1486** — Data Encrypted for Impact |
+| **Network & C2 Guard** | Outbound connections to suspicious IPs / C2 ports | **T1071** — Application Layer Protocol |
 
 ---
 
-## 🛠️ Installation & Usage
+## Key Defensive & Forensic Features
 
-### Option 1: Run from Source
-1. Clone the repository:
-   ```bash
-   git clone https://github.com
-   cd kamali-antivirus-guard
-   ```
-2. Install required dependencies:
-   ```bash
-   pip install watchdog reportlab
-   ```
-3. Launch the Cyber-SOC Console:
-   ```bash
-   python antivirus_gui.py
-   ```
-
-### Option 2: Run Standalone `.exe`
-Download **`PythonAntivirusGuard.exe`** from the **[Releases](https://github.com)** section and run it directly on Windows.
+* **XOR-Neutralized Quarantine Vault (`quarantine_vault/`):** Quarantined threats are XOR-encoded on disk so raw malicious binaries cannot accidentally execute, with full forensic metadata tracked in `manifest.json` for safe analyst restoration.
+* **Cloud Signature Feed:** Pulls updated hashes and heuristic patterns directly from GitHub with graceful offline fallback.
+* **SOC Audit Trail & Reporting:** Logs every detection and quarantine event to `scan_history.csv` and exports structured incident reports (`soc_report.py`).
+* **Automated Detection QA (`test_engine.py`):** Includes a `unittest` suite validating all detection layers, false-positive handling, and XOR vault neutralization in `< 0.2s`.
 
 ---
 
-## ⚠️ Disclaimer
-This software is designed for **educational, research, and defensive security auditing purposes**. It is intended to complement—not replace—enterprise endpoint protection or Windows Defender.
+## Quick Start & Running Automated Tests
+
+```bash
+# 1. Run the automated detection & QA test suite
+python test_engine.py
+
+# 2. Launch the Cyber-SOC Desktop Console
+python antivirus_gui.py
+```
