@@ -254,6 +254,7 @@ class AntivirusGUI:
     def __init__(self, root):
         self.root = root
         self.root.title("Python Antivirus Guard - Created by Dr. Alireza Kamali Dehkordi")
+        self.root.after(500, self._setup_system_tray)
         self.root.geometry("1140x650")
 
         
@@ -330,6 +331,44 @@ class AntivirusGUI:
         self.auto_update_db()
         self.log_ui("System initialized. External database: signatures.json")
 
+
+
+    def _setup_system_tray(self):
+        try:
+            import pystray
+            from PIL import Image, ImageDraw
+        except Exception:
+            return
+        if os.path.exists('antivirus_icon.ico'):
+            img = Image.open('antivirus_icon.ico').resize((64, 64))
+        else:
+            img = Image.new('RGB', (64, 64), '#0b0f17')
+            d = ImageDraw.Draw(img)
+            d.ellipse((8, 8, 56, 56), fill='#34d399')
+        menu = pystray.Menu(
+            pystray.MenuItem('Open Cyber-SOC Console', self._restore_from_tray, default=True),
+            pystray.MenuItem('Run Quick System Audit', lambda icon, item: self.root.after(0, self.run_quick_system_audit)),
+            pystray.MenuItem('Exit Guard Completely', self._quit_completely)
+        )
+        self._tray_icon = pystray.Icon('KamaliAntivirusGuard', img, 'Kamali Antivirus Guard v4.2 (Active)', menu)
+        import threading
+        threading.Thread(target=self._tray_icon.run, daemon=True).start()
+        self.root.protocol('WM_DELETE_WINDOW', self._hide_to_tray)
+
+    def _hide_to_tray(self):
+        self.root.withdraw()
+        self.log_ui('[SOC TRAY] Minimized to Windows System Tray. Real-time protection remains active.', 'info')
+
+    def _restore_from_tray(self, icon=None, item=None):
+        self.root.after(0, lambda: (self.root.deiconify(), self.root.lift(), self.root.focus_force()))
+
+    def _quit_completely(self, icon=None, item=None):
+        try:
+            if getattr(self, '_tray_icon', None):
+                self._tray_icon.stop()
+        except Exception:
+            pass
+        self.root.after(0, self.root.destroy)
 
     def _soc_speak(self, msg):
         if not getattr(self, 'voice_alerts_on', True):
