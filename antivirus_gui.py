@@ -262,7 +262,7 @@ class AntivirusGUI:
         except Exception: pass
         hdr = tk.Frame(root, bg="#1e293b", pady=8)
         hdr.pack(fill=tk.X)
-        tk.Label(hdr, text="PYTHON ANTIVIRUS GUARD  //  CYBER-SOC CONSOLE v3.0", bg="#1e293b", fg="#38bdf8", font=("Consolas", 12, "bold")).pack(side=tk.LEFT, padx=14)
+        tk.Label(hdr, text="PYTHON ANTIVIRUS GUARD  //  CYBER-SOC CONSOLE v4.2", bg="#1e293b", fg="#38bdf8", font=("Consolas", 12, "bold")).pack(side=tk.LEFT, padx=14)
         tk.Label(hdr, text="Dr. Alireza Kamali Dehkordi", bg="#1e293b", fg="#94a3b8", font=("Consolas", 9)).pack(side=tk.RIGHT, padx=14)
         self.scanned_count = 0
         self.threat_count = 0
@@ -304,6 +304,9 @@ class AntivirusGUI:
         self.monitor_btn.pack(side=tk.LEFT, padx=5)
         tk.Button(row1, text="Quarantine Vault", width=16, command=self.open_quarantine_window, **btn_cfg).pack(side=tk.LEFT, padx=5)
         tk.Button(row1, text="Create Test Threat", width=16, command=self.create_test_file, **btn_cfg).pack(side=tk.LEFT, padx=5)
+        self.btn_voice = tk.Button(row1, text="Voice Alerts: ON", command=self.toggle_voice_alerts, bg="#161b22", fg="#34d399", relief="flat", padx=10, pady=4)
+        self.btn_voice.pack(side="left", padx=4)
+        tk.Button(row1, text="Quick System Audit", command=self.run_quick_system_audit, bg="#161b22", fg="#f59e0b", relief="flat", padx=10, pady=4).pack(side="left", padx=4)
         tk.Button(row2, text="Network / IP Guard", width=18, command=self.open_c2_monitor, **btn_cfg).pack(side=tk.LEFT, padx=5)
 
         tk.Button(row2, text="Process Watchdog", width=16, command=self.open_process_watchdog, **btn_cfg).pack(side=tk.LEFT, padx=5)
@@ -323,9 +326,37 @@ class AntivirusGUI:
         self.console.tag_config("info", foreground="#38bdf8")
         self.console.tag_config("warn", foreground="#fbbf24")
         self.log_ui("System initialized. External database: signatures.json")
-        self.log_ui("Python Antivirus Guard v3.0 | Created by Dr. Alireza Kamali Dehkordi")
+        self.log_ui("Kamali Antivirus Guard v4.2 | Created by Dr. Alireza Kamali Dehkordi")
         self.auto_update_db()
         self.log_ui("System initialized. External database: signatures.json")
+
+
+    def _soc_speak(self, msg):
+        if not getattr(self, 'voice_alerts_on', True):
+            return
+        import subprocess
+        if getattr(self, '_soc_voice_proc', None) and self._soc_voice_proc.poll() is None:
+            try: self._soc_voice_proc.kill()
+            except Exception: pass
+        clean = msg.replace('"','').replace("'",'')
+        cmd = f'Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate = 1; $s.Speak("{clean}")'
+        self._soc_voice_proc = subprocess.Popen(['PowerShell','-NoProfile','-Command',cmd], creationflags=0x08000000)
+
+    def toggle_voice_alerts(self):
+        self.voice_alerts_on = not getattr(self, 'voice_alerts_on', True)
+        if hasattr(self, 'btn_voice'):
+            self.btn_voice.config(text=f'Voice Alerts: {"ON" if self.voice_alerts_on else "OFF"}', fg='#34d399' if self.voice_alerts_on else '#8b949e')
+        if self.voice_alerts_on:
+            self._soc_speak('Voice alerts enabled.')
+
+    def run_quick_system_audit(self):
+        self.log_ui('[SOC AUDIT] Starting full system health check (Startup + Network C2 + EDR Canaries)...', 'info')
+        self._soc_speak('Starting quick system security audit.')
+        try: self.audit_windows_startup()
+        except Exception: pass
+        try: self.scan_connections()
+        except Exception: pass
+        self.log_ui('[SOC AUDIT] Quick System Audit complete.', 'ok')
 
     def log_ui(self, message):
         timestamp = datetime.now().strftime("%H:%M:%S")

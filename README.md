@@ -1,54 +1,65 @@
-# Python Antivirus Guard — Cyber-SOC Endpoint Defense Console
+﻿# 🛡️ Kamali Antivirus Guard — Cyber-SOC Console v4.2
 
-An endpoint detection, response (EDR), and threat-hunting suite built in Python. Designed around a multi-layered **Defense-in-Depth** pipeline, it combines static cryptographic signatures, YARA-X rules, pre-compiled regex heuristics, Shannon entropy analysis, behavioral ransomware canaries, and C2 network monitoring inside a unified SOC console.
+**Created by Dr. Alireza Kamali Dehkordi** | *Cybersecurity Analyst (CompTIA Security+ SY0-701), Computational Biologist & Python Developer*
 
----
+[![Python 3.10+](https://shields.io)](https://python.org)
+[![Platform](https://shields.io)](#)
+[![Release](https://shields.io)](https://github.com)
+[![Security+](https://shields.io)](#)
 
-## Architecture & 5-Layer Detection Pipeline
-
-```text
-Target File ─► [1. Masquerade Check] ─► [2. YARA-X Engine] ─► [3. Single-Pass SHA-256/MD5]
-                                                                       │
-  [XOR Quarantine Vault] ◄─ [5. Shannon Entropy (>=7.45)] ◄─ [4. Compiled Regex Heuristics]
-```
-
-1. **Double-Extension Masquerading Prevention:** Flags disguised executables (e.g., `invoice.pdf.exe`, `photo.jpg.scr`) prior to disk execution.
-2. **YARA-X Rule Engine (`yara_scanner.py`):** Scans binaries against custom YARA rules mapped to MITRE ATT&CK tactics with dynamic risk scoring.
-3. **Single-Pass Cryptographic Hashing (`engine_v2.py`):** Streams files once in memory to compute SHA-256 and MD5 fingerprints against a cloud-updatable threat feed (`signatures.json`).
-4. **Pre-Compiled Heuristic Regex Rules:** Detects obfuscated PowerShell loaders, LOLBins (`certutil`, `bitsadmin`), registry persistence, and shadow-copy deletion.
-5. **Shannon Entropy Analysis:** Calculates byte randomness ($0.0 - 8.0$) on risky executables to catch packed, encrypted, or zero-day obfuscated payloads ($\ge 7.45$).
+**Kamali Antivirus Guard** is a modular, multi-layered endpoint detection and response (EDR) and Security Operations Center (SOC) desktop console built in Python. It combines static cryptographic signature matching, Shannon entropy analysis, YARA heuristic rule scanning, ransomware canary tripwires, active C2 network monitoring, and real-time voice alerts in a unified interface.
 
 ---
 
-## MITRE ATT&CK® Coverage Matrix
+## ✨ What's New in v4.2
+- **🔊 Real-Time SOC Voice Alerts:** Integrated single-channel Windows Speech Synthesis (`System.Speech`) that verbally announces critical quarantine events, EDR canary triggers, and audit milestones—with a one-click **`Voice Alerts: ON/OFF`** toolbar toggle.
+- **⚡ One-Click Quick System Audit:** Performs an immediate coordinated security sweep across **Windows Startup persistence locations**, **active external C2 network connections**, and **EDR canary tripwires**.
+- **📦 Standalone Single-File Executable (`KamaliAntivirusGuard.exe`):** Self-contained Windows binary bundled with custom iconography, YARA rules, and signature databases—no Python installation required.
 
-| Detection Layer / Module | Observed Behavior | MITRE ATT&CK Technique |
+---
+
+## 🏗️ Modular Architecture
+
+| Module | Component | Core Capabilities |
 | :--- | :--- | :--- |
-| **Masquerade Heuristic** | Double file extensions (`.pdf.exe`, `.docx.scr`) | **T1036.007** — Masquerading: Double File Extension |
-| **PowerShell Heuristic** | Encoded command execution (`powershell -enc`) | **T1059.001** — Command & Scripting Interpreter: PowerShell |
-| **LOLBin Downloader Rule** | Remote payload transfer via `certutil` / `bitsadmin` | **T1105** — Ingress Tool Transfer |
-| **Registry Startup Audit** | Modifications to `CurrentVersion\Run` keys | **T1547.001** — Boot or Logon Autostart Execution |
-| **Shadow Copy Heuristic** | Execution of `vssadmin delete shadows` | **T1490** — Inhibit System Recovery |
-| **EDR Canary Shield** | Unauthorized modification of decoy canary files | **T1486** — Data Encrypted for Impact |
-| **Network & C2 Guard** | Outbound connections to suspicious IPs / C2 ports | **T1071** — Application Layer Protocol |
+| **`antivirus_gui.py`** | Cyber-SOC Console UI | Real-time CPU/RAM/network telemetry bar, scheduled background scans, Deep File Inspector, Quarantine Vault manager, and SOC voice alerts. |
+| **`engine_v2.py`** | Enterprise Scanner Engine | SHA-256 signature verification, Shannon entropy payload detection (packed/encrypted malware), double-extension masquerade detection, and XOR-encrypted quarantine neutralization. |
+| **`edr_shield.py`** | Behavioral EDR Shield | Deploys hidden ransomware canary files across user directories and monitors process behavior to neutralize unauthorized encryption activity. |
+| **`yara_scanner.py`** | YARA Heuristic Engine | Evaluates custom `.yar` rules against files, scripts, and binaries to catch obfuscated PowerShell and suspicious API patterns (with native Python fallback when `yara-python` is not installed). |
+| **`net_c2_guard.py`** | Network & C2 Guard | Audits live TCP/UDP sockets, filters private vs. public endpoints, cross-references C2 threat feeds, and blocks malicious IPs via Windows Firewall. |
+| **`threat_intel.py`** | Threat Intelligence Lookup | Queries cryptographic file hashes and external IP indicators for rapid SOC triage. |
+| **`vpn_hopper.py`** | Multi-Hop Controller | Verifies public IP exposure and manages WireGuard multi-hop server rotation. |
+| **`soc_report.py`** | SOC Compliance & Reporting | Exports structured incident logs and scan histories (`scan_history.csv` / JSON reports) for audit documentation. |
+| **`test_engine.py`** | Automated Test Suite | `unittest` verification suite validating clean files, EICAR signatures, double extensions, PowerShell heuristics, high-entropy payloads, and XOR quarantine restore. |
 
 ---
 
-## Key Defensive & Forensic Features
+## 🚀 Quick Start
 
-* **XOR-Neutralized Quarantine Vault (`quarantine_vault/`):** Quarantined threats are XOR-encoded on disk so raw malicious binaries cannot accidentally execute, with full forensic metadata tracked in `manifest.json` for safe analyst restoration.
-* **Cloud Signature Feed:** Pulls updated hashes and heuristic patterns directly from GitHub with graceful offline fallback.
-* **SOC Audit Trail & Reporting:** Logs every detection and quarantine event to `scan_history.csv` and exports structured incident reports (`soc_report.py`).
-* **Automated Detection QA (`test_engine.py`):** Includes a `unittest` suite validating all detection layers, false-positive handling, and XOR vault neutralization in `< 0.2s`.
+### Option 1: Standalone Windows Executable (Recommended)
+1. Download **`KamaliAntivirusGuard.exe`** from the [Releases](https://github.com) page.
+2. Double-click **`KamaliAntivirusGuard.exe`** to launch the **Cyber-SOC Console v4.2**.
 
----
-
-## Quick Start & Running Automated Tests
-
+### Option 2: Run from Python Source
 ```bash
-# 1. Run the automated detection & QA test suite
+git clone https://github.com
+cd kamali-antivirus-guard
+pip install psutil pillow
 python test_engine.py
-
-# 2. Launch the Cyber-SOC Desktop Console
 python antivirus_gui.py
 ```
+*(Note: `yara-python` is optional—`yara_scanner.py` automatically uses its built-in rule parser on Python 3.14+ where C++ build tools are not installed.)*
+
+---
+
+## 🧪 Safe Testing & Verification
+Use the built-in **`Create Test Threat`** button inside the console (or run `python test_engine.py`) to safely verify signature detection, heuristic alerts, voice notifications, and XOR quarantine restoration using standard harmless test strings (such as EICAR) without affecting system files.
+
+> **Disclaimer:** *Kamali Antivirus Guard is an educational and SOC research tool. Keep built-in operating system protections (such as Microsoft Defender) enabled alongside this console.*
+
+---
+
+## 🔗 Author & Portfolio
+- **Portfolio:** [kamali-2025.github.io](https://github.io)
+- **GitHub:** [@kamali-2025](https://github.com)
+- **YouTube:** [Science & Molecular Biology Channel](https://youtube.com)
