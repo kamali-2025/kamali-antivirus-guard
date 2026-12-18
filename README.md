@@ -1,65 +1,35 @@
-﻿# 🛡️ Kamali Antivirus Guard — Cyber-SOC Console v4.2
+# KamaliAntivirusGuard — Cyber-SOC Antivirus & Phishing Defense Suite
 
-**Created by Dr. Alireza Kamali Dehkordi** | *Cybersecurity Analyst (CompTIA Security+ SY0-701), Computational Biologist & Python Developer*
+**Created by Dr. Alireza Kamali Dehkordi**
 
-[![Python 3.10+](https://shields.io)](https://python.org)
-[![Platform](https://shields.io)](#)
-[![Release](https://shields.io)](https://github.com)
-[![Security+](https://shields.io)](#)
+A lightweight Windows Cyber-SOC desktop antivirus and endpoint defense suite built in Python, featuring real-time Watchdog monitoring, YARA & signature scanning, MITRE ATT&CK behavioral tagging, Network/C2 protection, and an integrated offline **URL & Phishing Shield**.
 
-**Kamali Antivirus Guard** is a modular, multi-layered endpoint detection and response (EDR) and Security Operations Center (SOC) desktop console built in Python. It combines static cryptographic signature matching, Shannon entropy analysis, YARA heuristic rule scanning, ransomware canary tripwires, active C2 network monitoring, and real-time voice alerts in a unified interface.
+🌐 **Live Web URL Inspector:** [Launch Browser URL & Phishing Analyzer](https://kamali-2025.github.io/kamali-antivirus-guard/)
 
 ---
 
-## ✨ What's New in v4.2
-- **🔊 Real-Time SOC Voice Alerts:** Integrated single-channel Windows Speech Synthesis (`System.Speech`) that verbally announces critical quarantine events, EDR canary triggers, and audit milestones—with a one-click **`Voice Alerts: ON/OFF`** toolbar toggle.
-- **⚡ One-Click Quick System Audit:** Performs an immediate coordinated security sweep across **Windows Startup persistence locations**, **active external C2 network connections**, and **EDR canary tripwires**.
-- **📦 Standalone Single-File Executable (`KamaliAntivirusGuard.exe`):** Self-contained Windows binary bundled with custom iconography, YARA rules, and signature databases—no Python installation required.
+## Key Capabilities
+
+- **Integrated URL & Phishing Shield (`url_inspector.py` + `antivirus_gui.py`):**
+  - Calculates a **0–100 Phishing & Malware Risk Score** offline without connecting to suspicious links.
+  - Isolates the **true root domain** from deceptive subdomains (`paypal.com.verify-login.xyz`).
+  - Automatically normalizes **defanged links** (`hxxp://`, `hxxps://`, `[.]`, `[@]`).
+  - Detects **Punycode / IDN homograph attacks** (`xn--`), raw IP hosts, `@` redirect masking, URL shorteners, and high-risk TLDs.
+  - Flags direct dangerous downloads for Windows (`.exe`, `.msi`, `.bat`, `.ps1`, `.scr`) and iOS (`.mobileconfig`, `.ipa`).
+- **Real-Time Endpoint & SOC Protection (`antivirus_gui.py`, `edr_shield.py`, `engine_v2.py`):**
+  - Continuous Downloads & USB Watchdog monitoring with automatic quarantine.
+  - YARA rule scanning (`yara_scanner.py`) and Smart Risk Scoring with MITRE ATT&CK mapping.
+  - Network & Command-and-Control (C2) Guard (`net_c2_guard.py`) plus Server/VPN Hopper (`vpn_hopper.py`).
+  - Spoken SOC Voice Alerts and System Tray background protection.
+- **Standalone Browser URL Analyzer (`index.html`):**
+  - 100% client-side web application hosted on GitHub Pages for instant URL inspection on Windows PC, Mac, iPhone, or Android.
+- **Phishing & Malware Explainer Video (`phishing_explainer.mp4`):**
+  - Narrated 5-scene visual walkthrough demonstrating phishing URL anatomy, credential harvesting vs. device takeover traps, and practical defense habits.
 
 ---
 
-## 🏗️ Modular Architecture
+## Quick Start
 
-| Module | Component | Core Capabilities |
-| :--- | :--- | :--- |
-| **`antivirus_gui.py`** | Cyber-SOC Console UI | Real-time CPU/RAM/network telemetry bar, scheduled background scans, Deep File Inspector, Quarantine Vault manager, and SOC voice alerts. |
-| **`engine_v2.py`** | Enterprise Scanner Engine | SHA-256 signature verification, Shannon entropy payload detection (packed/encrypted malware), double-extension masquerade detection, and XOR-encrypted quarantine neutralization. |
-| **`edr_shield.py`** | Behavioral EDR Shield | Deploys hidden ransomware canary files across user directories and monitors process behavior to neutralize unauthorized encryption activity. |
-| **`yara_scanner.py`** | YARA Heuristic Engine | Evaluates custom `.yar` rules against files, scripts, and binaries to catch obfuscated PowerShell and suspicious API patterns (with native Python fallback when `yara-python` is not installed). |
-| **`net_c2_guard.py`** | Network & C2 Guard | Audits live TCP/UDP sockets, filters private vs. public endpoints, cross-references C2 threat feeds, and blocks malicious IPs via Windows Firewall. |
-| **`threat_intel.py`** | Threat Intelligence Lookup | Queries cryptographic file hashes and external IP indicators for rapid SOC triage. |
-| **`vpn_hopper.py`** | Multi-Hop Controller | Verifies public IP exposure and manages WireGuard multi-hop server rotation. |
-| **`soc_report.py`** | SOC Compliance & Reporting | Exports structured incident logs and scan histories (`scan_history.csv` / JSON reports) for audit documentation. |
-| **`test_engine.py`** | Automated Test Suite | `unittest` verification suite validating clean files, EICAR signatures, double extensions, PowerShell heuristics, high-entropy payloads, and XOR quarantine restore. |
-
----
-
-## 🚀 Quick Start
-
-### Option 1: Standalone Windows Executable (Recommended)
-1. Download **`KamaliAntivirusGuard.exe`** from the [Releases](https://github.com) page.
-2. Double-click **`KamaliAntivirusGuard.exe`** to launch the **Cyber-SOC Console v4.2**.
-
-### Option 2: Run from Python Source
+### 1. Run the Desktop Cyber-SOC Suite (Windows)
 ```bash
-git clone https://github.com
-cd kamali-antivirus-guard
-pip install psutil pillow
-python test_engine.py
-python antivirus_gui.py
-```
-*(Note: `yara-python` is optional—`yara_scanner.py` automatically uses its built-in rule parser on Python 3.14+ where C++ build tools are not installed.)*
-
----
-
-## 🧪 Safe Testing & Verification
-Use the built-in **`Create Test Threat`** button inside the console (or run `python test_engine.py`) to safely verify signature detection, heuristic alerts, voice notifications, and XOR quarantine restoration using standard harmless test strings (such as EICAR) without affecting system files.
-
-> **Disclaimer:** *Kamali Antivirus Guard is an educational and SOC research tool. Keep built-in operating system protections (such as Microsoft Defender) enabled alongside this console.*
-
----
-
-## 🔗 Author & Portfolio
-- **Portfolio:** [kamali-2025.github.io](https://github.io)
-- **GitHub:** [@kamali-2025](https://github.com)
-- **YouTube:** [Science & Molecular Biology Channel](https://youtube.com)
+pythonw.exe antivirus_gui.py
