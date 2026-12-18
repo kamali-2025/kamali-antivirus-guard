@@ -11,7 +11,7 @@ from vpn_hopper import MultiHopController
 from soc_report import export_soc_reports
 from edr_shield import BehavioralEDRShield
 from net_c2_guard import NetworkC2Monitor
-from url_inspector import inspect_url
+from url_inspector import inspect_url, decode_qr_image, inspect_email_file
 
 
 VPN_HOPPER = MultiHopController()
@@ -282,6 +282,7 @@ class AntivirusGUI:
         self.url_entry.pack(side=tk.LEFT, padx=(0, 8), ipady=3)
         self.url_entry.bind("<Return>", lambda e: self.scan_url_from_gui())
         tk.Button(url_bar, text="INSPECT URL", command=self.scan_url_from_gui, bg="#38bdf8", fg="#0f172a", font=("Consolas", 9, "bold"), relief="flat", padx=10).pack(side=tk.LEFT)
+        tk.Button(url_bar, text="SCAN QR / EMAIL", command=self.scan_qr_or_email_from_gui, bg="#6366f1", fg="#ffffff", font=("Consolas", 9, "bold"), relief="flat", padx=10).pack(side=tk.LEFT, padx=(6, 0))
         self.url_result_label = tk.Label(url_bar, text="READY", bg="#1e293b", fg="#94a3b8", font=("Consolas", 9))
         self.url_result_label.pack(side=tk.LEFT, padx=12)
 
@@ -552,22 +553,49 @@ class AntivirusGUI:
                         continue
             time.sleep(1.5)
 
+    def _apply_shield_result(self, label, result):
+        if not result["valid"]:
+            self.log_ui(f"[{label}] Error: {result['error']}")
+            return
+        score = result["score"]
+        verdict = f"{score}/100 - {result['verdict']}"
+        if score >= 60:
+            badge_color = "#ff4b4b"
+            self.threat_count = getattr(self, "threat_count", 0) + 1
+            if hasattr(self, "stat_threats"):
+                self.stat_threats.set(f"THREATS BLOCKED: {self.threat_count}")
+            if hasattr(self, "_soc_speak"):
+                self._soc_speak(f"Warning! High risk threat detected by {label}. Risk score {score} out of 100.")
+        elif score >= 25:
+            badge_color = "#ffaa00"
+            if hasattr(self, "_soc_speak"):
+                self._soc_speak(f"Caution. Suspicious item detected with risk score {score} out of 100.")
+        else:
+            badge_color = "#34d399"
+        self.url_result_label.config(text=f"Root: {result['root_domain']} | {verdict}", fg=badge_color)
+        self.log_ui(f"[{label}] Scanned '{result['normalized_url']}' -> {verdict}")
+        for finding in result["findings"]:
+            self.log_ui(f"   {finding}")
+
     def scan_url_from_gui(self):
         raw_url = self.url_entry.get().strip()
         if not raw_url:
             self.log_ui("[URL SHIELD] Please enter a URL to inspect.")
             return
+        self._apply_shield_result("URL SHIELD", inspect_url(raw_url))
 
-        result = inspect_url(raw_url)
-        if not result["valid"]:
-            self.log_ui(f"[URL SHIELD] Error: {result['error']}")
+    def scan_qr_or_email_from_gui(self):
+        from tkinter import filedialog
+        fpath = filedialog.askopenfilename(
+            title="Select QR Code Image or Email (.eml/.txt)",
+            filetypes=[("QR & Email Files", "*.png *.jpg *.jpeg *.webp *.bmp *.eml *.txt"), ("All Files", "*.*")],
+        )
+        if not fpath:
             return
-
-        verdict = f"{result['score']}/100 - {result['verdict']}"
-        self.url_result_label.config(text=f"Root: {result['root_domain']} | {verdict}")
-        self.log_ui(f"[URL SHIELD] Scanned '{result['normalized_url']}' -> {verdict}")
-        for finding in result["findings"]:
-            self.log_ui(f"   {finding}")
+        if fpath.lower().endswith((".eml", ".txt")):
+            self._apply_shield_result("EMAIL SHIELD", inspect_email_file(fpath))
+        else:
+            self._apply_shield_result("QR SHIELD", decode_qr_image(fpath))
 
 
     def open_quarantine_window(self):
@@ -1101,4 +1129,3 @@ if __name__ == "__main__":
     AntivirusGUI(app_root)
     app_root.mainloop()
   
-
