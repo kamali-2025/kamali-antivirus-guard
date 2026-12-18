@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>URL Inspection — Offline Phishing & Malware Analyzer</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --card: #161b22;
+      --border: #30363d;
+      --text: #c9d1d9;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --green: #00e676;
+      --yellow: #ffaa00;
+      --red: #ff4b4b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      padding: 2.5rem 1rem;
+    }
+    .container {
+      width: 100%;
+      max-width: 780px;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    h1 {
+      margin: 0 0 0.4rem 0;
+      color: var(--accent);
+      font-size: 1.75rem;
+    }
+    p.subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    .input-group {
+      display: flex;
+      gap: 0.6rem;
+      margin-bottom: 0.85rem;
+    }
+    input[type="text"] {
+      flex: 1;
+      padding: 0.85rem 1rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: #fff;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.95rem;
+    }
+    input[type="text"]:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    button {
+      padding: 0.85rem 1.4rem;
+      border-radius: 8px;
+      border: none;
+      background: var(--accent);
+      color: #0d1117;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    button:hover { opacity: 0.9; }
+    .samples {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1.5rem;
+      align-items: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .sample-btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 0.35rem 0.65rem;
+      font-size: 0.8rem;
+      font-weight: 500;
+    }
+    .sample-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .result-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.4rem;
+      display: none;
+    }
+    .score-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .badge {
+      padding: 0.4rem 0.85rem;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+    .low { background: rgba(0, 230, 118, 0.15); color: var(--green); border: 1px solid var(--green); }
+    .med { background: rgba(255, 170, 0, 0.15); color: var(--yellow); border: 1px solid var(--yellow); }
+    .high { background: rgba(255, 75, 75, 0.15); color: var(--red); border: 1px solid var(--red); }
+    .meter {
+      height: 10px;
+      background: #21262d;
+      border-radius: 6px;
+      overflow: hidden;
+      margin-bottom: 1.25rem;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      transition: width 0.3s ease;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.8rem;
+      margin-bottom: 1.25rem;
+      background: var(--bg);
+      padding: 0.9rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .meta-item span {
+      display: block;
+      font-size: 0.75rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 0.25rem;
+    }
+    .meta-item code {
+      color: #fff;
+      font-size: 0.9rem;
+      word-break: break-all;
+    }
+    ul.findings {
+      margin: 0.5rem 0 0 0;
+      padding-left: 1.25rem;
+      line-height: 1.6;
+    }
+    ul.findings li { margin-bottom: 0.35rem; }
+    footer {
+      margin-top: 2rem;
+      text-align: center;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>URL Inspection & Phishing Analyzer</h1>
+      <p class="subtitle">100% client-side offline inspection — supports standard URLs and defanged links (<code>hxxp://</code>, <code>[.]</code>).</p>
+    </header>
+
+    <div class="input-group">
+      <input type="text" id="urlInput" placeholder="Paste URL to inspect (e.g., hxxps://paypal[.]com.verify-login.xyz/auth)" />
+      <button onclick="runInspection()">Inspect URL</button>
+    </div>
+
+    <div class="samples">
+      <span>Test samples:</span>
+      <button class="sample-btn" onclick="testSample('hxxp://paypal[.]com.account-verify.login-update.xyz/signin')">Phishing Spoof</button>
+      <button class="sample-btn" onclick="testSample('hxxp://apple-support[.]xyz/update.mobileconfig')">iOS Profile Trap</button>
+      <button class="sample-btn" onclick="testSample('https://evil-site.top')">@ Redirect</button>
+      <button class="sample-btn" onclick="testSample('https://github.com')">Safe Link</button>
+    </div>
+
+    <div class="result-card" id="resultCard">
+      <div class="score-header">
+        <div>
+          <strong style="font-size: 1.15rem;">Risk Score: <span id="scoreText">0</span>/100</strong>
+        </div>
+        <span class="badge" id="verdictBadge">LOW RISK</span>
+      </div>
+
+      <div class="meter">
+        <div class="meter-fill" id="meterFill"></div>
+      </div>
+
+      <div class="meta-grid">
+        <div class="meta-item">
+          <span>Normalized URL</span>
+          <code id="normUrl"></code>
+        </div>
+        <div class="meta-item">
+          <span>Full Hostname</span>
+          <code id="fullHost"></code>
+        </div>
+        <div class="meta-item">
+          <span>True Root Domain</span>
+          <code id="rootDomain"></code>
+        </div>
+      </div>
+
+      <strong>Security Findings:</strong>
+      <ul class="findings" id="findingsList"></ul>
+    </div>
+
+    <footer>
+      Cybersecurity Awareness Toolkit &bull; Runs locally in your browser without opening or fetching the target URL.
+    </footer>
+  </div>
+
+  <script>
+    const SUSPICIOUS_TLDS = [".zip", ".mov", ".xyz", ".top", ".click", ".gq", ".tk", ".ml", ".cf", ".work"];
+    const SHORTENERS = ["bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd", "buff.ly", "rb.gy"];
+    const TARGET_BRANDS = ["paypal", "microsoft", "apple", "google", "amazon", "netflix", "bank", "chase", "wellsfargo"];
+    const LURE_KEYWORDS = ["login", "verify", "update", "secure", "account", "suspended", "confirm", "billing", "unlock"];
+    const DANGEROUS_EXT = {
+      ".exe": "Windows Executable (high malware risk)",
+      ".msi": "Windows Installer package",
+      ".bat": "Windows Batch script",
+      ".ps1": "PowerShell script",
+      ".scr": "Windows Screensaver executable",
+      ".vbs": "VBScript file",
+      ".iso": "Disk image (often used to bypass security warnings)",
+      ".zip": "Archive file (can conceal malware payloads)",
+      ".mobileconfig": "iOS Configuration Profile (can alter iPhone network/MDM settings)",
+      ".ipa": "iOS App package (sideloading risk)"
+    };
+
+    function normalizeDefanged(raw) {
+      let cleaned = raw.trim();
+      let wasDefanged = false;
+
+      if (/hxxps?:\/\/|\[\.\]|\(dot\)|\[@\]/i.test(cleaned)) {
+        wasDefanged = true;
+        cleaned = cleaned.replace(/^hxxps:\/\//i, "https://");
+        cleaned = cleaned.replace(/^hxxp:\/\//i, "http://");
+        cleaned = cleaned.replace(/\[\.\]|\(\.\)|\[dot\]/gi, ".");
+        cleaned = cleaned.replace(/\[@\]/g, "@");
+      }
+
+      if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(cleaned)) {
+        cleaned = "http://" + cleaned;
+      }
+      return { cleaned, wasDefanged };
+    }
+
+    function isIpAddress(host) {
+      return /^(\d{1,3}\.){3}\d{1,3}$/.test(host) || host.includes(":");
+    }
+
+    function testSample(sample) {
+      document.getElementById("urlInput").value = sample;
+      runInspection();
+    }
+
+    function runInspection() {
+      const rawInput = document.getElementById("urlInput").value;
+      if (!rawInput.trim()) return;
+
+      const { cleaned, wasDefanged } = normalizeDefanged(rawInput);
+      let parsed;
+      try {
+        parsed = new URL(cleaned);
+      } catch (e) {
+        alert("Could not parse a valid URL. Please check the format.");
+        return;
+      }
+
+      const host = parsed.hostname.toLowerCase();
+      const pathLower = parsed.pathname.toLowerCase();
+      const fullLower = cleaned.toLowerCase();
+      const findings = [];
+      let score = 0;
+
+      if (wasDefanged) {
+        findings.push("[i] Defanged URL detected and safely normalized for offline analysis.");
+      }
+
+      // 1. Protocol
+      if (parsed.protocol !== "https:") {
+        score += 15;
+        findings.push(`[!] Unencrypted scheme (${parsed.protocol}//) instead of https://`);
+      }
+
+      // 2. '@' credential/host masking
+      if (parsed.username || parsed.password || cleaned.split("/")[2]?.includes("@")) {
+        score += 35;
+        findings.push("[!] Contains '@' in authority — browsers ignore everything before '@'!");
+      }
+
+      // 3. Raw IP address
+      const isIp = isIpAddress(host);
+      if (isIp) {
+        score += 40;
+        findings.push(`[!] Host is a raw IP address (${host}) instead of a domain name.`);
+      }
+
+      // 4. Non-standard port
+      if (parsed.port && parsed.port !== "80" && parsed.port !== "443") {
+        score += 20;
+        findings.push(`[!] Uses non-standard port (:${parsed.port}).`);
+      }
+
+      // 5. Punycode / Homograph
+      if (host.includes("xn--")) {
+        score += 35;
+        findings.push("[!] Punycode ('xn--') detected — possible lookalike character (homograph) attack.");
+      }
+
+      // 6. Root domain & subdomain depth
+      const parts = host.split(".");
+      const rootDomain = (parts.length >= 2 && !isIp) ? parts.slice(-2).join(".") : host;
+      if (!isIp && parts.length > 3) {
+        score += 20;
+        findings.push(`[!] Deep subdomain nesting (${parts.length - 2} subdomains) hiding root '${rootDomain}'.`);
+      }
+
+      // 7. Shorteners
+      if (SHORTENERS.includes(rootDomain)) {
+        score += 25;
+        findings.push(`[!] Uses URL shortener (${rootDomain}) which masks the final destination.`);
+      }
+
+      // 8. Suspicious TLDs
+      for (const tld of SUSPICIOUS_TLDS) {
+        if (host.endsWith(tld)) {
+          score += 20;
+          findings.push(`[!] High-risk top-level domain (${tld}).`);
+          break;
+        }
+      }
+
+      // 9. Dangerous files / iOS profiles
+      for (const [ext, desc] of Object.entries(DANGEROUS_EXT)) {
+        if (pathLower.endsWith(ext)) {
+          score += 45;
+          findings.push(`[!!] Direct file download (${ext}): ${desc}`);
+          break;
+        }
+      }
+
+      // 10. Brand impersonation & lure keywords
+      for (const brand of TARGET_BRANDS) {
+        if (host.includes(brand) && !rootDomain.startsWith(brand + ".")) {
+          score += 35;
+          findings.push(`[!] Brand name '${brand}' appears in URL, but true root domain is '${rootDomain}'.`);
+        }
+      }
+
+      const matchedLures = LURE_KEYWORDS.filter(kw => fullLower.includes(kw));
+      if (matchedLures.length > 0) {
+        score += Math.min(20, matchedLures.length * 7);
+        findings.push(`[!] Contains urgent/lure keywords: ${matchedLures.join(", ")}`);
+      }
+
+      score = Math.min(score, 100);
+
+      // Update UI
+      const card = document.getElementById("resultCard");
+      const badge = document.getElementById("verdictBadge");
+      const fill = document.getElementById("meterFill");
+
+      card.style.display = "block";
+      document.getElementById("scoreText").textContent = score;
+      document.getElementById("normUrl").textContent = cleaned;
+      document.getElementById("fullHost").textContent = host;
+      document.getElementById("rootDomain").textContent = rootDomain;
+
+      badge.className = "badge";
+      if (score >= 60) {
+        badge.classList.add("high");
+        badge.textContent = "HIGH RISK (Likely Phishing / Malware)";
+        fill.style.backgroundColor = "var(--red)";
+      } else if (score >= 25) {
+        badge.classList.add("med");
+        badge.textContent = "SUSPICIOUS (Verify Carefully)";
+        fill.style.backgroundColor = "var(--yellow)";
+      } else {
+        badge.classList.add("low");
+        badge.textContent = "LOW RISK (No Obvious Red Flags)";
+        fill.style.backgroundColor = "var(--green)";
+      }
+      fill.style.width = `${Math.max(score, 5)}%`;
+
+      const list = document.getElementById("findingsList");
+      list.innerHTML = "";
+      if (findings.length === 0) {
+        const li = document.createElement("li");
+        li.textContent = "No obvious phishing or malware patterns detected.";
+        list.appendChild(li);
+      } else {
+        findings.forEach(item => {
+          const li = document.createElement("li");
+          li.textContent = item;
+          list.appendChild(li);
+        });
+      }
+    }
+
+    document.getElementById("urlInput").addEventListener("keypress", function (e) {
+      if (e.key === "Enter") runInspection();
+    });
+  </script>
+</body>
+</html>

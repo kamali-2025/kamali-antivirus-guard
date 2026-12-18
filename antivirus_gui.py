@@ -11,6 +11,8 @@ from vpn_hopper import MultiHopController
 from soc_report import export_soc_reports
 from edr_shield import BehavioralEDRShield
 from net_c2_guard import NetworkC2Monitor
+from url_inspector import inspect_url
+
 
 VPN_HOPPER = MultiHopController()
 
@@ -273,6 +275,16 @@ class AntivirusGUI:
         self.stat_threats = tk.StringVar(value="THREATS BLOCKED: 0")
         self.stat_blocked = self.stat_threats
         self.last_edr_pid = None
+        url_bar = tk.Frame(root, bg="#1e293b", pady=6)
+        url_bar.pack(fill=tk.X, padx=10, pady=(0, 6))
+        tk.Label(url_bar, text="URL SHIELD:", bg="#1e293b", fg="#38bdf8", font=("Consolas", 10, "bold")).pack(side=tk.LEFT, padx=(10, 6))
+        self.url_entry = tk.Entry(url_bar, width=48, bg="#0f172a", fg="#f8fafc", insertbackground="#38bdf8", font=("Consolas", 10), relief="flat")
+        self.url_entry.pack(side=tk.LEFT, padx=(0, 8), ipady=3)
+        self.url_entry.bind("<Return>", lambda e: self.scan_url_from_gui())
+        tk.Button(url_bar, text="INSPECT URL", command=self.scan_url_from_gui, bg="#38bdf8", fg="#0f172a", font=("Consolas", 9, "bold"), relief="flat", padx=10).pack(side=tk.LEFT)
+        self.url_result_label = tk.Label(url_bar, text="READY", bg="#1e293b", fg="#94a3b8", font=("Consolas", 9))
+        self.url_result_label.pack(side=tk.LEFT, padx=12)
+
         self.edr_shield = BehavioralEDRShield(alert_callback=self.on_edr_alert)
         self.last_edr_pid = None
         self.c2_monitor = NetworkC2Monitor()
@@ -357,7 +369,10 @@ class AntivirusGUI:
 
     def _hide_to_tray(self):
         self.root.withdraw()
-        self.log_ui('[SOC TRAY] Minimized to Windows System Tray. Real-time protection remains active.', 'info')
+        self.log_ui('[SOC TRAY] Minimized to windows System Tray. Real-time protection remains active.')
+
+                
+
 
     def _restore_from_tray(self, icon=None, item=None):
         self.root.after(0, lambda: (self.root.deiconify(), self.root.lift(), self.root.focus_force()))
@@ -536,6 +551,24 @@ class AntivirusGUI:
                     except FileNotFoundError:
                         continue
             time.sleep(1.5)
+
+    def scan_url_from_gui(self):
+        raw_url = self.url_entry.get().strip()
+        if not raw_url:
+            self.log_ui("[URL SHIELD] Please enter a URL to inspect.")
+            return
+
+        result = inspect_url(raw_url)
+        if not result["valid"]:
+            self.log_ui(f"[URL SHIELD] Error: {result['error']}")
+            return
+
+        verdict = f"{result['score']}/100 - {result['verdict']}"
+        self.url_result_label.config(text=f"Root: {result['root_domain']} | {verdict}")
+        self.log_ui(f"[URL SHIELD] Scanned '{result['normalized_url']}' -> {verdict}")
+        for finding in result["findings"]:
+            self.log_ui(f"   {finding}")
+
 
     def open_quarantine_window(self):
         manifest = load_manifest()
